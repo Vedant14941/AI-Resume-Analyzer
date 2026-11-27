@@ -4,6 +4,42 @@ import pdfplumber
 from dotenv import load_dotenv
 import os
 from google import genai
+from fpdf import FPDF
+
+def create_resume_pdf(resume_text):
+    from fpdf import FPDF
+
+    pdf = FPDF()
+    pdf.set_margins(15, 15, 15)
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+
+    usable_width = pdf.w - pdf.l_margin - pdf.r_margin
+
+    resume_text = resume_text.encode("latin-1", "replace").decode("latin-1")
+
+    for line in resume_text.split("\n"):
+        line = line.strip()
+
+        if not line:
+            pdf.ln(3)
+            continue
+
+        # Section heading
+        if line.startswith("##"):
+            pdf.ln(3)
+            pdf.set_font("Arial", "B", 13)
+            heading = line.replace("#", "").strip()
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(usable_width, 8, heading)
+            pdf.set_font("Arial", size=10)
+
+        else:
+            pdf.set_font("Arial", size=10)
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(usable_width, 6, line.replace("# ", "").strip())
+
+    return bytes(pdf.output())
 
 # LOAD ENVIRONMENT VARIABLES
 load_dotenv()
@@ -253,10 +289,61 @@ job_skills = extract_job_skills(job_description)
 matched_skills, missing_skills, match_percentage = compare_skills(
     resume_skills, job_skills
 )
+# RESUME SCORE
+resume_score = int((match_percentage * 0.7) + (min(len(resume_skills), 10) * 3))
+resume_score = min(resume_score, 100)
+# RESUME SCORE BREAKDOWN
+skills_score = int(match_percentage * 0.4)
+content_score = 20
+job_alignment_score = int(match_percentage * 0.3)
+projects_score = min(len(resume_skills) * 2, 10)
+st.subheader("📊 Resume Score Breakdown")
+
+col_a, col_b, col_c, col_d = st.columns(4)
+
+col_a.metric("🛠️ Skills", f"{skills_score}/40")
+col_b.metric("🎯 Job Alignment", f"{job_alignment_score}/30")
+col_c.metric("📄 Content", f"{content_score}/20")
+col_d.metric("🚀 Projects", f"{projects_score}/10")
+# RESUME IMPROVEMENT SUGGESTIONS
+st.divider()
+st.subheader("💡 Resume Improvement Suggestions")
+
+if skills_score < 30:
+    st.warning("🛠️ Add more relevant technical skills to your resume.")
+
+if job_alignment_score < 25:
+    st.warning("🎯 Include more keywords and skills mentioned in the job description.")
+
+if content_score < 20:
+    st.warning("📄 Improve your resume summary, experience, and achievements.")
+
+if projects_score < 10:
+    st.warning("🚀 Add more relevant projects with technologies and measurable results.")
+
+if resume_score >= 80:
+    st.success("🌟 Your resume is strong! Make small improvements to tailor it to each job.")
+elif resume_score >= 60:
+    st.info("👍 Your resume is good, but some improvements can increase your chances.")
+else:
+    st.error("📈 Your resume needs improvement. Follow the suggestions above.")
 
 st.divider()
 
 st.subheader("📊 Resume Match Analysis")
+st.metric("🏆 Resume Score", f"{resume_score}/100")
+if resume_score >= 90:
+    score_rating = "Excellent 🌟"
+elif resume_score >= 75:
+    score_rating = "Very Good 👍"
+elif resume_score >= 60:
+    score_rating = "Good 😊"
+elif resume_score >= 40:
+    score_rating = "Needs Improvement ⚠️"
+else:
+    score_rating = "Poor ❌"
+
+st.caption(f"Rating: {score_rating}")
 col1, col2, col3 = st.columns(3)
 
 col1.metric("🎯 Match Score", f"{match_percentage:.1f}%")
@@ -502,3 +589,287 @@ st.download_button(
     file_name="Resume_Analysis_Report.txt",
     mime="text/plain"
 )
+st.divider()
+
+st.subheader("📊 Resume Score Explanation")
+
+st.write(f"""
+Your resume received a score of **{resume_score}/100**.
+
+- **Skills:** {skills_score}/40 — Based on how well your skills match the job.
+- **Job Alignment:** {job_alignment_score}/30 — Based on relevance to the job description.
+- **Content:** {content_score}/20 — Resume content quality.
+- **Projects:** {projects_score}/10 — Based on the skills identified in your resume.
+""")
+
+# ATS COMPATIBILITY CHECKER
+st.divider()
+st.subheader("📄 ATS Compatibility Checker")
+
+ats_score = 0
+ats_checks = []
+
+if resume_text:
+    # Check resume length
+    if len(resume_text) > 500:
+        ats_score += 20
+        ats_checks.append("✅ Resume contains sufficient text")
+    else:
+        ats_checks.append("❌ Resume content is too short")
+
+    # Check important resume sections
+    sections = ["education", "experience", "skills", "projects"]
+    found_sections = [section for section in sections if section in resume_text.lower()]
+
+    ats_score += len(found_sections) * 15
+
+    for section in sections:
+        if section in resume_text.lower():
+            ats_checks.append(f"✅ {section.title()} section detected")
+        else:
+            ats_checks.append(f"⚠️ {section.title()} section missing")
+
+    # Check contact information
+    if "@" in resume_text:
+        ats_score += 10
+        ats_checks.append("✅ Email address detected")
+    else:
+        ats_checks.append("⚠️ Email address not detected")
+
+    ats_score = min(ats_score, 100)
+
+    st.metric("ATS Compatibility Score", f"{ats_score}/100")
+    st.progress(ats_score / 100)
+
+    for check in ats_checks:
+        st.write(check)
+
+    if ats_score >= 80:
+        st.success("Excellent! Your resume appears ATS-friendly.")
+    elif ats_score >= 60:
+        st.warning("Your resume is reasonably ATS-friendly but needs improvement.")
+    else:
+        st.error("Your resume needs improvement for ATS compatibility.")
+
+# ATS KEYWORD CHECKER
+st.divider()
+st.subheader("🔍 ATS Keyword Analysis")
+
+if resume_text and job_description:
+    resume_lower = resume_text.lower()
+    job_lower = job_description.lower()
+
+    important_keywords = [
+        "python", "java", "sql", "machine learning",
+        "deep learning", "data analysis", "pandas",
+        "numpy", "scikit-learn", "tensorflow",
+        "pytorch", "nlp", "docker", "aws",
+        "azure", "git", "linux", "api",
+        "communication", "problem solving"
+    ]
+
+    matched_keywords = [
+        keyword for keyword in important_keywords
+        if keyword in resume_lower and keyword in job_lower
+    ]
+
+    missing_keywords = [
+        keyword for keyword in important_keywords
+        if keyword in job_lower and keyword not in resume_lower
+    ]
+
+    keyword_score = (
+        len(matched_keywords) / len(important_keywords) * 100
+        if important_keywords else 0
+    )
+
+    col1, col2 = st.columns(2)
+
+    col1.metric("✅ Matched Keywords", len(matched_keywords))
+    col2.metric("❌ Missing Keywords", len(missing_keywords))
+
+    st.write(f"**Keyword Match Score: {keyword_score:.1f}%**")
+    st.progress(keyword_score / 100)
+
+    if matched_keywords:
+        st.success("Matched Keywords: " + ", ".join(matched_keywords))
+
+    if missing_keywords:
+        st.warning("Keywords Missing from Resume: " + ", ".join(missing_keywords))  
+        st.divider()
+        st.subheader("💡 Missing Keyword Resume Suggestions")
+
+        if missing_keywords:
+            st.write("AI will help you use the missing keywords in your resume.")
+
+            if st.button("✨ Generate Keyword Suggestions"):
+                with st.spinner("Generating resume suggestions..."):
+                    suggestion_prompt = f"""
+                    You are an expert resume writer.
+
+                    The candidate is missing these keywords:
+                    {', '.join(missing_keywords)}
+
+                    Based on the candidate's resume:
+                    {resume_text}
+
+                    Job Description:
+                    {job_description}
+
+                    Suggest how the candidate can naturally include these missing
+                    keywords in their resume.
+
+                    Provide:
+                    1. Suggested resume bullet points
+                    2. Which resume section to add them to
+                    3. ATS-friendly wording
+
+                    Do not invent experience or claim skills the candidate does not have.
+                    """
+
+                    response = client.models.generate_content(
+                        model="gemini-3.5-flash-lite",
+                        contents=suggestion_prompt
+                    )
+
+                    st.markdown("### 📝 Suggested Resume Improvements")
+                    st.write(response.text)
+
+ # RESUME BUILDER
+st.divider()
+st.header("📝 Resume Builder")
+
+st.subheader("Personal Information")
+
+name = st.text_input("Full Name")
+email = st.text_input("Email Address")
+phone = st.text_input("Phone Number")
+linkedin = st.text_input("LinkedIn Profile")
+github = st.text_input("GitHub Profile")
+
+st.subheader("Career Objective")
+objective = st.text_area("Write your career objective")
+
+st.subheader("Education")
+education = st.text_area("Education Details")
+
+st.subheader("Technical Skills")
+skills = st.text_area("Enter your skills (comma-separated)")
+
+st.subheader("Projects")
+projects = st.text_area("Describe your projects")
+
+st.subheader("Internship / Experience")
+experience = st.text_area("Enter your internship or work experience")
+
+st.subheader("Certifications")
+certifications = st.text_area("Enter your certifications")
+st.divider()
+
+if st.button("🚀 Generate Resume"):
+    if name and email:
+        resume_output = f"""
+# {name}
+
+Email: {email}
+Phone: {phone}
+LinkedIn: {linkedin}
+GitHub: {github}
+
+## Career Objective
+{objective}
+
+## Education
+{education}
+
+## Technical Skills
+{skills}
+
+## Projects
+{projects}
+
+## Experience
+{experience}
+
+## Certifications
+{certifications}
+"""
+        st.markdown("## 📄 Generated Resume")
+        st.markdown(resume_output)
+        # PDF DOWNLOAD
+pdf_file = create_resume_pdf(resume_output)
+
+st.download_button(
+    label="📄 Download Resume as PDF",
+    data=pdf_file,
+    file_name="My_Resume.pdf",
+    mime="application/pdf"
+)              # RESUME SCORE SYSTEM
+st.divider()
+st.subheader("⭐ Resume Score")
+
+resume_score = 0
+
+# Contact Information (15 points)
+if name:
+    resume_score += 5
+if email:
+    resume_score += 5
+if phone:
+    resume_score += 5
+
+# Career Objective (10 points)
+if objective and len(objective.strip()) >= 50:
+    resume_score += 10
+elif objective:
+    resume_score += 5
+
+# Education (15 points)
+if education and len(education.strip()) >= 50:
+    resume_score += 15
+elif education:
+    resume_score += 7
+
+# Technical Skills (15 points)
+if skills:
+    skill_count = len([s for s in skills.split(",") if s.strip()])
+    resume_score += min(skill_count * 2, 15)
+
+# Projects (20 points)
+if projects and len(projects.strip()) >= 100:
+    resume_score += 20
+elif projects:
+    resume_score += 10
+
+# Experience (10 points)
+if experience and len(experience.strip()) >= 100:
+    resume_score += 10
+elif experience:
+    resume_score += 5
+
+# Certifications (5 points)
+if certifications:
+    resume_score += 5
+
+# LinkedIn / GitHub (10 points)
+if linkedin:
+    resume_score += 5
+if github:
+    resume_score += 5
+
+    resume_score = min(resume_score, 100)
+
+    st.metric("Resume Score", f"{resume_score}/100")
+    st.progress(resume_score / 100)
+
+    if resume_score >= 80:
+        st.success("Excellent Resume! 🎉")
+    elif resume_score >= 60:
+        st.warning("Good Resume! Some improvements are recommended.")
+    else:
+        st.error("Your resume needs improvement.")
+else:
+    st.warning("Please enter at least your name and email.")
+
+            
+                                     
