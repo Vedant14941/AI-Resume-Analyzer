@@ -11,6 +11,50 @@ load_dotenv()
 # INITIALIZE GEMINI
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
+# PAGE CONFIGURATION
+st.set_page_config(
+    page_title="AI Resume Analyzer",
+    page_icon="📄",
+    layout="wide"
+)
+
+# CUSTOM UI STYLING
+st.markdown("""
+<style>
+.main {
+    background-color: #0e1117;
+}
+
+h1 {
+    color: #4da6ff;
+}
+
+h2, h3 {
+    color: #ffffff;
+}
+
+div.stButton > button {
+    background-color: #2563eb;
+    color: white;
+    border-radius: 10px;
+    border: none;
+    padding: 10px 20px;
+    font-weight: bold;
+}
+
+div.stButton > button:hover {
+    background-color: #1d4ed8;
+    color: white;
+}
+
+div[data-testid="stMetric"] {
+    background-color: #1e293b;
+    padding: 15px;
+    border-radius: 12px;
+}
+</style>
+""", unsafe_allow_html=True)
+
 # PDF text extraction function
 def extract_resume_text(pdf_file):
     extracted_text = ""
